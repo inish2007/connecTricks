@@ -1,0 +1,62 @@
+{
+  "summary": "Iteration 3 = visual/theme regression + ObsidianCanvas smoke test (frontend only, no backend exists). Verified: dark obsidian theme on landing/dashboard/review, canvas presence+scoping+animation+reduced-motion static frame, both hero glass cards (FIELD/04 + new SDG 4), full dashboard form -> AI recommendation -> review -> shortlist toggle math -> accept flow, mobile 390px layouts, mobile nav, toasts, and empty-shortlist guard. ZERO console/page errors on all three routes. All functional flows pass. Found 3 visual defects: (1) dynamic numbers in the Team Review sidebar/meta render at 10-12px muted grey instead of 22px light (CSS specificity leak) - HIGH visual impact, (2) sonner toasts still light-themed (leftover light artifact), (3) hero canvas is clipped to .content-width so its gradient block edge is visible as a rectangle seam against the page background.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "TeamReview - .summary-stat / .review-meta values",
+        "issue": "Dynamic numeric values render at 10-12px muted grey (#98a1ac) while the adjacent literal characters render at 22px light Barlow Condensed. Measured: '94' = 12px/muted vs '%' = 22px/ink; '3 / 3' digits = 12px vs '/' = 22px; '88,500' = 12px vs the rupee icon full size; '6' = 10px IBM Plex Mono vs ' wks' = 22px Barlow. Result: Decision Panel reads as a tiny grey number glued to a large symbol (see screenshots). ROOT CAUSE: the loose descendant selectors '.summary-stat span { color: var(--muted); font-size: 12px }' and '.review-meta span { display:block; color: var(--muted); font: 600 10px IBM Plex Mono }' also match the visual-editor's dynamic-expression wrapper <span data-ve-dynamic style=\"display:contents\"> that wraps every {jsx expression}. Since display:contents does not stop inherited font/color, the number inherits the label style. FIX: scope the label rules to direct children, e.g. '.summary-stat > span' and '.review-meta div > span:first-child', OR add '.summary-stat strong span, .review-meta strong span { font: inherit; color: inherit; }'. Verified only the review page is affected (landing + dashboard scanned: 0 mismatches).",
+        "selector": "[data-testid='review-avg-score'], [data-testid='review-shortlist-count'], [data-testid='review-projected-cost'], [data-testid='review-timeline']",
+        "priority": "HIGH"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "Global (all routes) - sonner Toaster",
+        "issues": [
+          "Toasts are still LIGHT themed on a fully dark site: computed bg rgb(236,253,243) with rgb(0,138,46) text. This is a leftover light-background artifact the retheme missed. Fix: <Toaster position=\"bottom-right\" richColors theme=\"dark\" /> in App.js line 139 (optionally toastOptions with dark surface/border tokens)."
+        ]
+      },
+      {
+        "screen": "Landing hero (desktop 1920px)",
+        "issues": [
+          "ObsidianCanvas is nested inside .hero-section which carries .content-width (width min(1160px, 100%-48px)), so the canvas is only 1160px wide and 682px tall. Because drawFrame() paints an opaque #0B0D11 -> #12161F gradient, the canvas reads as a visible lighter rectangle with hard left/right/bottom edges against the page background (seam at x~310 and x~1257). Recommend either full-bleed (wrap hero in a full-width relative container, canvas 100vw) or drop the opaque gradient fill and only render cracks/particles over the body background.",
+          "Fracture lines and particles are very faint at desktop size (crack stroke alpha 0.035-0.22); the 'amber/sand glow' is barely perceptible in the left/central area behind the headline. Consider raising alpha or crack count for larger viewports."
+        ]
+      },
+      {
+        "screen": "Navbar (mobile menu)",
+        "issues": [
+          "Pre-existing (not a retheme regression): links array has both 'How it works' and 'For talent' pointing to '/', so two nav links show the orange .active underline simultaneously; in the mobile stacked list the ::after underline renders detached at the far right of the row next to the chevron."
+        ]
+      }
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "FIX (HIGH): scope .summary-stat span and .review-meta span label rules to direct children so dynamic numbers on /dashboard/msme/review render at 22px light instead of 10-12px muted grey.",
+    "FIX: add theme=\"dark\" to <Toaster> in App.js so toasts stop rendering as light-green/white cards on the dark theme.",
+    "CONSIDER: make ObsidianCanvas full-bleed (or remove its opaque gradient fill) so the hero canvas does not show a hard-edged rectangle inside the 1160px content column.",
+    "CONSIDER: point 'For talent' nav link to its own route (or a hash) so two links are not simultaneously active."
+  ],
+  "critical_code_review_comments": [
+    "App.css uses loose descendant selectors (.summary-stat span, .review-meta span, .person-info span, .review-card-footer span, .impact-note span) for LABEL styling. Any {expression} in JSX gets wrapped in a display:contents span by the preview instrumentation, so any of these can silently restyle values. Prefer direct-child selectors (> span) or dedicated class names for labels throughout.",
+    "ObsidianCanvas: resize() only reacts to window 'resize'. If the hero height changes without a window resize (font swap, dynamic content), the canvas will be stale/stretched. A ResizeObserver on containerRef would be more robust.",
+    "ObsidianCanvas: st.particles is initialised once with the initial w/h; after a resize particles are not re-scaled/re-seeded, so on a large viewport change particles can sit outside the visible band until they recycle.",
+    "ObsidianCanvas: the IntersectionObserver callback sets st.visible but the rAF loop returns without clearing state; combined with visibilitychange both handlers can each queue a rAF. Guard is present (!st.raf) so no double loop was observed, but the two code paths duplicate logic and could be merged.",
+    "App.css is a single 21KB file written as 13 extremely long minified lines - unreadable/unmaintainable in review and diffs. Recommend formatting it (or splitting per section) even though it is functionally fine.",
+    "App.js is a single 19KB file containing nav, landing, canvas host, dashboard, recommendation and review; splitting into src/pages/* and src/components/* would improve maintainability."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A - no backend in this app", "frontend": "100% of functional flows passed (9/9 requested areas); 3 visual defects found"},
+  "seed_data_creation": "None (pure client-side mocked app). Used transient form input prefixed TEST_.",
+  "should_call_test_agent_after_fix": false,
+  "should_main_agent_self_test": true,
+  "test_credentials": "N/A - app has no auth. /app/memory/test_credentials.md not required for this iteration.",
+  "context_for_next_testing_agent": "Verified in iteration 3: body bg rgb(11,13,17); canvas count = 1 and only inside [data-testid=landing-hero] (0 on dashboard/review); canvas pixel checksum changed between two frames 1.2s apart (animating) and was IDENTICAL across 1.5s under prefers-reduced-motion (static frame, PASS); both .code-tile ('FIELD / 04') and .sdg-tile ('SDG 4' + 'Quality education, applied.') visible with amber glow box-shadow; sdg-tile correctly hidden at 390px; 0 horizontal overflow at 1920 and 390 on all 3 routes; dashboard grid + review grid collapse to 1 column (358px) on mobile; spinner appears during the 1.3s mock delay; recommendation renders 3 talent cards + 96% match; review math re-verified (3/3 -> 94% / Rs88,500; toggling builder 1 off -> 2/3, 93%, Rs60,000; restore -> 3/3); accept -> team-accepted-panel with '3 builders notified'; empty shortlist blocks accept and shows error toast. NOTE: a naive contrast scan flags .person-card / .review-card text as low-contrast, but that is a FALSE POSITIVE - those cards use rgba(255,255,255,.03) backgrounds which a naive parser reads as opaque white; visual screenshots confirm text is readable. Only real style issue is the dynamic-span leak on the review page.",
+  "rca_of_the_issue": "Review-page number sizing bug: the Emergent preview instrumentation wraps every JSX dynamic expression in <span data-ve-dynamic style=\"display:contents\">. display:contents removes the box but NOT inheritance, and App.css styles labels with the unscoped descendant selectors '.summary-stat span' (color muted, 12px) and '.review-meta span' (muted, 600 10px IBM Plex Mono). Those selectors match the wrapper span sitting inside <strong>, and a direct match beats inheritance from <strong>, so {avgScore}, {shortlisted.length}, {roster.length}, {projectedCost} and {weeks} all render at label size/colour while the literal characters ('%', ' / ', '\u20b9', ' wks') keep the 22px light style. Reproduction: open /dashboard/msme/review at 1920x1080 and inspect the Decision Panel. Measured per-glyph rects: '9'=5x14px, '%'=17x26px. Mitigation: change the two label rules to direct-child selectors, or reset font/color on nested spans inside strong."
+}

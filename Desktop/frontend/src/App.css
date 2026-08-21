@@ -1,0 +1,117 @@
+/* ===== ConnecTricks · visionOS Liquid Glass system ===== */
+.App { min-height: 100vh; position: relative; }
+.content-width { width: min(1200px, calc(100% - 48px)); margin: 0 auto; }
+.font-head { font-family: 'Barlow Condensed', sans-serif; }
+.font-mono { font-family: 'IBM Plex Mono', monospace; }
+
+/* --- Spatial background (volumetric orbs) --- */
+.spatial-bg { position: fixed; inset: 0; z-index: -10; overflow: hidden; background: #000; }
+.orb { position: absolute; border-radius: 9999px; filter: blur(120px); will-change: transform; }
+.bg-grain {
+  position: absolute; inset: 0; opacity: 0.05; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.bg-vignette { position: absolute; inset: 0; z-index: -9; pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 0%, transparent 40%, rgba(0,0,0,0.7) 100%); }
+
+/* --- Glass materials --- */
+.glass {
+  background: rgba(18, 18, 20, 0.45);
+  backdrop-filter: blur(26px) saturate(150%);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+}
+.glass-elevated {
+  background: rgba(10, 10, 12, 0.62);
+  backdrop-filter: blur(42px) saturate(160%);
+  -webkit-backdrop-filter: blur(42px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.6);
+}
+/* Top-edge specular rim + cursor glow */
+.rim { position: relative; overflow: hidden; }
+.rim::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.14), transparent 38%);
+}
+.spec { position: relative; }
+.spec::after {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0;
+  transition: opacity .4s ease;
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.09), transparent 60%);
+}
+.spec:hover::after { opacity: 1; }
+.glass-inner { position: relative; z-index: 1; height: 100%; }
+
+.hover-lift { transition: transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s ease, border-color .35s ease; will-change: transform; }
+.hover-lift:hover { transform: translateY(-6px); box-shadow: 0 24px 50px rgba(0,0,0,0.55); border-color: rgba(255,255,255,0.22); }
+
+/* --- Buttons --- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 13px 22px; border-radius: 9999px; font-weight: 600; font-size: 14px; cursor: pointer;
+  border: 1px solid transparent; transition: all .3s cubic-bezier(.22,1,.36,1); white-space: nowrap; }
+.btn:active { transform: scale(.97); }
+.btn-amber { background: linear-gradient(100deg, var(--amber), var(--amber-dark)); color: #120c02;
+  box-shadow: 0 0 24px rgba(245,158,11,0.32); }
+.btn-amber:hover { box-shadow: 0 0 38px rgba(245,158,11,0.55); transform: translateY(-2px); }
+.btn-glass { background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.2); color: var(--ink);
+  backdrop-filter: blur(14px); }
+.btn-glass:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.4); transform: translateY(-2px); }
+
+/* --- Chips --- */
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 9999px;
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+  color: var(--amber); font: 500 11px 'IBM Plex Mono'; letter-spacing: .02em; }
+.chip-matched { background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.45); color: var(--amber); }
+.chip-muted { background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.1); color: var(--muted); }
+.avatar-fallback { display: grid; place-items: center; width: 100%; height: 100%;
+  background: linear-gradient(135deg, rgba(245,158,11,0.28), rgba(217,119,6,0.14));
+  color: var(--amber); font-family: 'Barlow Condensed'; font-weight: 700; font-size: 44px; }
+.badge-verified { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 9999px;
+  background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.35); color: var(--amber);
+  font: 600 10px 'IBM Plex Mono'; letter-spacing: .08em; text-transform: uppercase; }
+
+.eyebrow { display: inline-flex; align-items: center; gap: 8px; color: var(--amber);
+  font: 600 11px 'IBM Plex Mono'; letter-spacing: .18em; text-transform: uppercase; }
+.eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber);
+  box-shadow: 0 0 0 4px rgba(245,158,11,0.18); }
+
+/* --- Form inputs --- */
+.field label { display: block; margin-bottom: 8px; color: var(--muted); font: 600 11px 'IBM Plex Mono';
+  letter-spacing: .1em; text-transform: uppercase; }
+.field input, .field textarea {
+  width: 100%; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.1); border-radius: 16px;
+  color: var(--ink); padding: 14px 16px; font-size: 15px; transition: all .25s ease;
+  backdrop-filter: blur(10px); }
+.field input::placeholder, .field textarea::placeholder { color: #5c626b; }
+.field input:focus, .field textarea:focus { outline: none; border-color: rgba(245,158,11,0.55);
+  box-shadow: 0 0 0 3px rgba(245,158,11,0.14); }
+.field textarea { resize: vertical; line-height: 1.55; }
+.input-prefix { position: relative; }
+.input-prefix > svg { position: absolute; top: 15px; left: 15px; color: var(--muted); }
+.input-prefix input { padding-left: 40px; }
+
+/* --- Toast (sonner dark glass) --- */
+[data-sonner-toaster] [data-sonner-toast] {
+  background: rgba(12,12,14,0.85) !important;
+  backdrop-filter: blur(28px) saturate(150%) !important;
+  border: 1px solid rgba(255,255,255,0.12) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 16px 44px rgba(0,0,0,0.6) !important;
+}
+[data-sonner-toast] [data-title] { color: #F9FAFB !important; font-weight: 600 !important; }
+[data-sonner-toast] [data-description] { color: #94A3B8 !important; }
+[data-sonner-toast] [data-icon] { color: var(--amber) !important; }
+
+.spinner { width: 16px; height: 16px; border: 2px solid rgba(18,12,2,0.3); border-top-color: #120c02;
+  border-radius: 50%; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.avatar { display: grid; place-items: center; border-radius: 9999px; font: 600 13px 'IBM Plex Mono';
+  background: rgba(245,158,11,0.16); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; }
+  .hover-lift:hover { transform: none; }
+}

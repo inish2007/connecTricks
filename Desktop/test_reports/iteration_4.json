@@ -1,0 +1,45 @@
+{
+  "summary": "Full-stack testing of KriyaHub iteration (visionOS glass redesign + real FastAPI/MongoDB backend + Emergent LLM AI matchmaker). Backend: created /app/backend/tests/backend_test.py with 15 pytest cases covering GET /api/talent (all/student/trade/invalid-filter/unique-ids), POST /api/match (2 realistic briefs, minimal body, validation, persistence) and POST /api/accept (success, empty member_ids 400, missing title 422, no match_id). All 15 passed. Confirmed ai_powered=true with real Claude claude-sonnet-4-6 output (single sequential request) and verified members always reference real talent ids. Frontend: verified landing hero/stats/method steps, navbar capsule + mobile menu, /students and /trades (6 cards each, images render, skill chips, rate, availability, invite toast), full MSME flow (empty-form validation with no API call -> filled brief -> loading state -> ai-recommendation with 3 talent cards -> review page -> shortlist toggle recalculation -> accept micro-agency -> accepted panel -> return to dashboard), direct /dashboard/msme/review empty state, mobile 390px and tablet 768px layouts (no horizontal overflow), input focus retention. Zero console errors across all runs.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/match", "issue": "Under concurrent requests the Emergent LLM key returns 429 concurrent_request_limit and the deterministic fallback kicks in (ai_powered=false). Acceptable per spec, but a single sequential call reliably returns ai_powered=true. Consider serialising/queueing or surfacing 'simulated' state more explicitly."},
+      {"endpoint": "POST /api/match", "issue": "_llm_match does not dedupe member ids returned by the LLM. If the model repeats an id the response would contain duplicate members, causing duplicate React keys in Recommendation/TeamReview. Add a seen-set guard."},
+      {"endpoint": "POST /api/match", "issue": "No guarantee of exactly 3 members: if the LLM returns only 1-2 resolvable ids the response is accepted as-is (observed 3/3 in all live runs). Consider topping up from _fallback_match ranking when len(members) < 3."},
+      {"endpoint": "GET /api/talent?type=xyz", "issue": "An invalid type value silently returns all 12 records instead of 422. Prefer a Literal['student','trade'] query validation."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Recommendation -> Team review score display", "issue": "Inconsistent 'team fit' number for the identical, fully-shortlisted team: the recommendation panel shows match.team_fit (92%) while the review decision panel recomputes an average of member scores (95%). Same team, two different headline numbers is confusing. Use match.team_fit when the full roster is shortlisted, or label the review value distinctly (e.g. 'Avg. member fit').", "affected_selectors": ["[data-testid='match-score']", "[data-testid='review-avg-score']"]},
+      {"flow": "Directory (/students, /trades) talent fetch", "issue": "fetch().then(r => r.json()) never checks res.ok and the catch only clears the loading flag. If /api/talent fails or returns a non-array, the page renders a silent empty grid with no error state or retry affordance.", "affected_selectors": ["[data-testid='student-hub-page']", "[data-testid='trades-showcase-page']"]}
+    ],
+    "design_issues": [
+      {"screen": "Directory pages (/students, /trades) - desktop", "issues": ["The 'Post a project' CTA (directory-post-project) is baseline-aligned with items-end and floats visually detached mid-way between the subtitle and the card grid; aligning it with the eyebrow/heading top or the subtitle baseline would read cleaner."]},
+      {"screen": "Toast notifications", "issues": ["No issue - verified readable: title rgb(249,250,251) on rgba(12,12,14,0.85) glass, strong contrast."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/backend_test.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Reconcile the two 'team fit' numbers between the recommendation panel (92%) and the review decision panel (95%) for the same full roster.",
+    "Add res.ok / error-state handling to the Directory talent fetch so an API failure shows a visible error instead of an empty grid.",
+    "Dedupe LLM-returned member ids in _llm_match and top up to 3 members from the fallback ranking if fewer resolve.",
+    "Validate the /api/talent type query param with a Literal so unknown values 422 instead of silently returning all talent."
+  ],
+  "critical_code_review_comments": [
+    "server.py POST /api/match: LLM failure path is correctly guarded and never 500s (verified) - good. However the fallback is indistinguishable to the client apart from ai_powered=false; the UI does surface 'SIMULATED MATCH', which is correct.",
+    "server.py: MongoDB _id is set to the generated match id and the Pydantic model is returned, so no raw ObjectId leaks into any response - verified across all endpoints.",
+    "_fallback_match ranks purely on literal substring skill overlap; briefs with no lexical overlap fall back to the globally highest-scoring talent regardless of relevance. Acceptable as a fallback, but note the relevance cliff.",
+    "App.js is 527 lines and holds Landing, Dashboard, Recommendation, TeamReview and Directory. Approaching the maintainability limit - consider splitting pages into src/pages/*.",
+    "All interactive elements carry kebab-case data-testid attributes; no additions were needed for testing."
+  ],
+  "updated_files": ["/app/backend/tests/backend_test.py"],
+  "success_rate": {"backend": "100% (15/15 pytest cases)", "frontend": "100% of tested flows passed (2 minor integration/design observations, no blocking bugs)"},
+  "seed_data_creation": "No seed data required. Test runs inserted TEST_-prefixed match/acceptance documents into db.matches and db.acceptances (append-only demo collections, no cleanup endpoint exists).",
+  "should_call_test_agent_after_fix": false,
+  "should_main_agent_self_test": true,
+  "test_credentials": "N/A - app has no authentication",
+  "context_for_next_testing_agent": "Backend regression suite lives at /app/backend/tests/backend_test.py (15 cases, all green). IMPORTANT: run match tests sequentially (-p no:xdist -o addopts='') to get ai_powered=true; pytest.ini enables xdist with 2 workers which trips the Emergent LLM concurrent_request_limit (429) and forces the deterministic fallback - that is an environment/key limit, not an app bug. Verified frontend flows: landing, navbar + mobile menu, /students, /trades, empty-form validation (no API call), full brief -> AI match -> review -> shortlist toggle -> accept -> accepted panel, /dashboard/msme/review direct-visit empty state, 390px and 768px viewports. Only two open items worth re-checking after fixes: the 92% vs 95% team-fit mismatch between match-score and review-avg-score, and missing error state on the Directory talent fetch.",
+  "rca_of_the_issue": "Team-fit mismatch RCA: Recommendation renders match.team_fit returned by the LLM (holistic team score, 92), while TeamReview computes avgScore = mean(member.score) over shortlisted members (95). Both are 'correct' per their own formula but are labelled almost identically ('team fit' vs 'Team fit (shortlisted)'), so the user sees the number jump upward with no action taken. Reproduce: /dashboard/msme -> submit any brief -> note match-score -> click accept-team-button -> compare review-avg-score with all three still shortlisted."
+}
